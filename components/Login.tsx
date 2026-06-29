@@ -47,7 +47,7 @@ export default function Login() {
 
       {/* Login Card */}
       <div className="w-full max-w-md bg-brand-surface/40 backdrop-blur-md border border-brand-primary/40 rounded-3xl p-8 shadow-2xl relative z-10 flex flex-col">
-        
+
         {/* Brand Header */}
         <div className="flex flex-col items-center mb-8">
           <div className="bg-[#00210c] p-3 rounded-full border border-brand-primary shrink-0 mb-3 shadow-lg">
@@ -66,7 +66,7 @@ export default function Login() {
 
         {/* Login Form */}
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          
+
           {/* Username Input */}
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-bold text-brand-muted uppercase tracking-wider pl-1">Username</label>
@@ -131,38 +131,6 @@ export default function Login() {
             )}
           </button>
         </form>
-
-        {/* Quick Credential Shortcuts */}
-        <div className="mt-8 border-t border-brand-primary/40 pt-6">
-          <p className="text-[10px] font-bold text-brand-muted uppercase tracking-wider text-center mb-4">Quick login credentials</p>
-          <div className="grid grid-cols-2 gap-3">
-            
-            {/* Admin Shortcut */}
-            <button
-              onClick={() => handleShortcutClick("admin", "admin123")}
-              className="bg-[#030e07]/60 hover:bg-[#030e07] border border-brand-primary/80 hover:border-brand-secondary rounded-xl p-3 flex flex-col items-center gap-1 transition-all group active:scale-95 text-left"
-            >
-              <div className="flex items-center gap-1.5 text-brand-secondary">
-                <span className="material-symbols-outlined text-xs">admin_panel_settings</span>
-                <span className="text-[10px] font-bold uppercase tracking-wider">Admin Role</span>
-              </div>
-              <span className="text-xs text-brand-text font-bold mt-1">admin / admin123</span>
-            </button>
-
-            {/* Player Shortcut */}
-            <button
-              onClick={() => handleShortcutClick("player", "player123")}
-              className="bg-[#030e07]/60 hover:bg-[#030e07] border border-brand-primary/80 hover:border-brand-secondary rounded-xl p-3 flex flex-col items-center gap-1 transition-all group active:scale-95 text-left"
-            >
-              <div className="flex items-center gap-1.5 text-brand-secondary">
-                <span className="material-symbols-outlined text-xs">sports_tennis</span>
-                <span className="text-[10px] font-bold uppercase tracking-wider">Player Role</span>
-              </div>
-              <span className="text-xs text-brand-text font-bold mt-1">player / player123</span>
-            </button>
-
-          </div>
-        </div>
       </div>
     </div>
   );

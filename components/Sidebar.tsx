@@ -4,8 +4,8 @@ import React from "react";
 import { useSigma } from "../app/context/SigmaContext";
 
 interface SidebarProps {
-  activeTab: "bookings" | "inventory" | "profile";
-  setActiveTab: (tab: "bookings" | "inventory" | "profile") => void;
+  activeTab: "bookings" | "inventory" | "profile" | "courts";
+  setActiveTab: (tab: "bookings" | "inventory" | "profile" | "courts") => void;
   onNewBookingClick: () => void;
 }
 
@@ -48,11 +48,10 @@ export default function Sidebar({
       <nav className="flex-1 flex flex-col gap-1.5 mt-4">
         <button
           onClick={() => setActiveTab("bookings")}
-          className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all active:translate-x-1 duration-150 ${
-            activeTab === "bookings"
+          className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all active:translate-x-1 duration-150 ${activeTab === "bookings"
               ? "bg-brand-primary text-brand-secondary shadow-md border border-brand-primary"
               : "text-brand-muted hover:bg-brand-primary/40 hover:text-brand-text"
-          }`}
+            }`}
         >
           <span className={`material-symbols-outlined ${activeTab === "bookings" ? "filled" : ""}`}>
             sports_tennis
@@ -60,38 +59,40 @@ export default function Sidebar({
           <span className="font-semibold text-sm">Court Bookings</span>
         </button>
 
-        <button
-          onClick={() => setActiveTab("inventory")}
-          className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all active:translate-x-1 duration-150 ${
-            activeTab === "inventory"
-              ? "bg-brand-primary text-brand-secondary shadow-md border border-brand-primary"
-              : "text-brand-muted hover:bg-brand-primary/40 hover:text-brand-text"
-          }`}
-        >
-          <span className={`material-symbols-outlined ${activeTab === "inventory" ? "filled" : ""}`}>
-            inventory_2
-          </span>
-          <span className="font-semibold text-sm">Inventory</span>
-        </button>
+        {user?.role === "admin" && (
+          <button
+            onClick={() => setActiveTab("inventory")}
+            className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all active:translate-x-1 duration-150 ${activeTab === "inventory"
+                ? "bg-brand-primary text-brand-secondary shadow-md border border-brand-primary"
+                : "text-brand-muted hover:bg-brand-primary/40 hover:text-brand-text"
+              }`}
+          >
+            <span className={`material-symbols-outlined ${activeTab === "inventory" ? "filled" : ""}`}>
+              inventory_2
+            </span>
+            <span className="font-semibold text-sm">Inventory</span>
+          </button>
+        )}
 
-        <button
-          onClick={() => setActiveTab("profile")}
-          className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all active:translate-x-1 duration-150 ${
-            activeTab === "profile"
-              ? "bg-brand-primary text-brand-secondary shadow-md border border-brand-primary"
-              : "text-brand-muted hover:bg-brand-primary/40 hover:text-brand-text"
-          }`}
-        >
-          <span className={`material-symbols-outlined ${activeTab === "profile" ? "filled" : ""}`}>
-            account_circle
-          </span>
-          <span className="font-semibold text-sm">User Profile</span>
-        </button>
+        {user?.role === "admin" && (
+          <button
+            onClick={() => setActiveTab("courts")}
+            className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all active:translate-x-1 duration-150 ${activeTab === "courts"
+                ? "bg-brand-primary text-brand-secondary shadow-md border border-brand-primary"
+                : "text-brand-muted hover:bg-brand-primary/40 hover:text-brand-text"
+              }`}
+          >
+            <span className={`material-symbols-outlined ${activeTab === "courts" ? "filled" : ""}`}>
+              grid_view
+            </span>
+            <span className="font-semibold text-sm">Manage Courts</span>
+          </button>
+        )}
       </nav>
 
       {/* User Snippet Footer */}
       <div className="mt-auto border-t border-brand-primary pt-4 px-2 flex items-center justify-between gap-2">
-        <button 
+        <button
           onClick={() => setActiveTab("profile")}
           className="flex items-center gap-3 min-w-0 text-left group hover:opacity-90 transition-opacity"
         >

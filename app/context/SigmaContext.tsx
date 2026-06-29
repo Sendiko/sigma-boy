@@ -11,6 +11,14 @@ export interface Booking {
   duration: string; // e.g. "1 Hour", "1.5 Hours", "2 Hours"
   type: string; // e.g. "Doubles Practice", "Solo Drills", "Tournament"
   status: "Confirmed" | "Pending";
+  bookingDate?: string;
+}
+
+export interface Court {
+  id: string;
+  name: string;
+  isPremium: boolean;
+  status: "Available" | "Maintenance" | "Out of Service";
 }
 
 export interface InventoryItem {
@@ -51,14 +59,18 @@ interface SigmaContextType {
   activities: Activity[];
   user: { username: string; role: "admin" | "user"; profileId: string } | null;
   isLoadingUser: boolean;
+  courts: Court[];
   login: (username: string, password: string) => Promise<boolean>;
   logout: () => Promise<void>;
-  addBooking: (playerName: string, courtId: string, startTime: string, duration: string, type: string) => void;
+  addBooking: (playerName: string, courtId: string, startTime: string, duration: string, type: string, bookingDate?: string) => void;
   cancelBooking: (id: string) => void;
   addInventoryItem: (name: string, category: string, stockLevel: number, sku: string) => void;
   updateInventoryStock: (id: string, newStock: number) => void;
   updateProfile: (updatedProfile: Partial<Profile>) => void;
   addActivity: (description: string, icon: string) => void;
+  addCourt: (id: string, name: string, isPremium: boolean, status: string) => Promise<void>;
+  updateCourt: (id: string, name: string, isPremium: boolean, status: string) => Promise<void>;
+  deleteCourt: (id: string) => Promise<void>;
 }
 
 const SigmaContext = createContext<SigmaContextType | undefined>(undefined);
@@ -68,6 +80,7 @@ export function SigmaProvider({ children }: { children: React.ReactNode }) {
   const [isLoadingUser, setIsLoadingUser] = useState(true);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [courts, setCourts] = useState<Court[]>([]);
   const [profile, setProfile] = useState<Profile>({
     name: "Alex Mercer",
     membership: "Pro Member",
@@ -119,11 +132,12 @@ export function SigmaProvider({ children }: { children: React.ReactNode }) {
   // Helper to load all dashboard data once authenticated
   const loadDashboardData = async () => {
     try {
-      const [bookingsRes, inventoryRes, profileRes, activitiesRes] = await Promise.all([
+      const [bookingsRes, inventoryRes, profileRes, activitiesRes, courtsRes] = await Promise.all([
         fetch("/api/bookings"),
         fetch("/api/inventory"),
         fetch("/api/profile"),
         fetch("/api/activities"),
+        fetch("/api/courts"),
       ]);
 
       if (bookingsRes.ok) {
@@ -137,6 +151,10 @@ export function SigmaProvider({ children }: { children: React.ReactNode }) {
       if (profileRes.ok) {
         const profileData = await profileRes.json();
         setProfile(profileData);
+      }
+      if (courtsRes.ok) {
+        const courtsData = await courtsRes.json();
+        setCourts(courtsData);
       }
       if (activitiesRes.ok) {
         const activitiesData = await activitiesRes.json();
@@ -241,18 +259,22 @@ export function SigmaProvider({ children }: { children: React.ReactNode }) {
     courtId: string,
     startTime: string,
     duration: string,
-    type: string
+    type: string,
+    bookingDate?: string
   ) => {
     try {
       const res = await fetch("/api/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ playerName, courtId, startTime, duration, type }),
+        body: JSON.stringify({ playerName, courtId, startTime, duration, type, bookingDate }),
       });
       if (res.ok) {
         const newBooking = await res.json();
         setBookings((prev) => [...prev, newBooking]);
         await refreshActivities();
+      } else {
+        const errData = await res.json();
+        alert(errData.error || "Failed to create booking: Time slot conflict.");
       }
     } catch (error) {
       console.error("Failed to create booking", error);
@@ -328,6 +350,60 @@ export function SigmaProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  // Court handlers
+  const addCourt = async (id: string, name: string, isPremium: boolean, status: string) => {
+    try {
+      const res = await fetch("/api/courts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, name, isPremium, status }),
+      });
+      if (res.ok) {
+        const newCourt = await res.json();
+        setCourts((prev) => [...prev, newCourt]);
+        await refreshActivities();
+      }
+    } catch (error) {
+      console.error("Failed to add court", error);
+    }
+  };
+
+  const updateCourt = async (id: string, name: string, isPremium: boolean, status: string) => {
+    try {
+      const res = await fetch(`/api/courts/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, isPremium, status }),
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        setCourts((prev) => prev.map((c) => (c.id === id ? updated : c)));
+        const bookingsRes = await fetch("/api/bookings");
+        if (bookingsRes.ok) {
+          setBookings(await bookingsRes.json());
+        }
+        await refreshActivities();
+      }
+    } catch (error) {
+      console.error("Failed to update court", error);
+    }
+  };
+
+  const deleteCourt = async (id: string) => {
+    try {
+      const res = await fetch(`/api/courts/${id}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        setCourts((prev) => prev.filter((c) => c.id !== id));
+        setBookings((prev) => prev.filter((b) => b.courtId !== id));
+        await refreshActivities();
+      }
+    } catch (error) {
+      console.error("Failed to delete court", error);
+    }
+  };
+
   return (
     <SigmaContext.Provider
       value={{
@@ -337,6 +413,7 @@ export function SigmaProvider({ children }: { children: React.ReactNode }) {
         activities,
         user,
         isLoadingUser,
+        courts,
         login,
         logout,
         addBooking,
@@ -345,6 +422,9 @@ export function SigmaProvider({ children }: { children: React.ReactNode }) {
         updateInventoryStock,
         updateProfile,
         addActivity,
+        addCourt,
+        updateCourt,
+        deleteCourt,
       }}
     >
       {children}

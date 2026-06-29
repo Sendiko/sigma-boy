@@ -125,9 +125,14 @@ function initSqliteDb(db: DatabaseSync) {
       startTime TEXT,
       duration TEXT,
       type TEXT,
-      status TEXT
+      status TEXT,
+      bookingDate TEXT
     );
   `);
+
+  try {
+    db.exec("ALTER TABLE bookings ADD COLUMN bookingDate TEXT;");
+  } catch (e) {}
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS inventory (
@@ -137,6 +142,15 @@ function initSqliteDb(db: DatabaseSync) {
       stockLevel INTEGER,
       sku TEXT,
       status TEXT
+    );
+  `);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS courts (
+      id TEXT PRIMARY KEY,
+      name TEXT,
+      isPremium INTEGER DEFAULT 0,
+      status TEXT DEFAULT 'Available'
     );
   `);
 
@@ -202,12 +216,13 @@ function initSqliteDb(db: DatabaseSync) {
   const bookingCountResult = db.prepare("SELECT COUNT(*) as count FROM bookings").get() as any;
   if (!bookingCountResult || bookingCountResult.count === 0) {
     const insertBooking = db.prepare(`
-      INSERT INTO bookings (id, playerName, courtId, courtName, startTime, duration, type, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO bookings (id, playerName, courtId, courtName, startTime, duration, type, status, bookingDate)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    insertBooking.run("b-1", "Team Alpha", "C1", "Court 1 (Premium)", "14:00", "2 Hours", "Team Training", "Confirmed");
-    insertBooking.run("b-2", "Local Tourney", "C2", "Court 2", "15:00", "3 Hours", "Tournament Match", "Confirmed");
-    insertBooking.run("b-3", "Alex Mercer", "C4", "Court 4 (Premium)", "18:00", "1.5 Hours", "Doubles Practice", "Confirmed");
+    const todayStr = new Date().toISOString().split("T")[0];
+    insertBooking.run("b-1", "Team Alpha", "C1", "Court 1 (Premium)", "14:00", "2 Hours", "Team Training", "Confirmed", todayStr);
+    insertBooking.run("b-2", "Local Tourney", "C2", "Court 2", "15:00", "3 Hours", "Tournament Match", "Confirmed", todayStr);
+    insertBooking.run("b-3", "Alex Mercer", "C4", "Court 4 (Premium)", "18:00", "1.5 Hours", "Doubles Practice", "Confirmed", todayStr);
   }
 
   // Pre-seed inventory
@@ -220,6 +235,20 @@ function initSqliteDb(db: DatabaseSync) {
     insertInventory.run("i-1", "Pro Racket V2", "Rackets", 24, "RC-001", "In Stock");
     insertInventory.run("i-2", "Shuttlecocks (Tubes)", "Consumables", 3, "SC-T77", "Low Stock");
     insertInventory.run("i-3", "Overgrips (Pack of 3)", "Grips", 56, "GR-003", "In Stock");
+  }
+
+  // Pre-seed courts
+  const courtsCountResult = db.prepare("SELECT COUNT(*) as count FROM courts").get() as any;
+  if (!courtsCountResult || courtsCountResult.count === 0) {
+    const insertCourt = db.prepare(`
+      INSERT INTO courts (id, name, isPremium, status) VALUES (?, ?, ?, ?)
+    `);
+    insertCourt.run("C1", "Court 1", 1, "Available");
+    insertCourt.run("C2", "Court 2", 0, "Available");
+    insertCourt.run("C3", "Court 3", 0, "Available");
+    insertCourt.run("C4", "Court 4", 1, "Available");
+    insertCourt.run("C5", "Court 5", 0, "Available");
+    insertCourt.run("C6", "Court 6", 0, "Available");
   }
 
   // Pre-seed activities
@@ -275,9 +304,14 @@ async function initMysqlDb(pool: any) {
         startTime VARCHAR(50),
         duration VARCHAR(50),
         type VARCHAR(255),
-        status VARCHAR(50)
+        status VARCHAR(50),
+        bookingDate VARCHAR(50)
       );
     `);
+
+    try {
+      await pool.execute("ALTER TABLE bookings ADD COLUMN bookingDate VARCHAR(50);");
+    } catch (e) {}
 
     await pool.execute(`
       CREATE TABLE IF NOT EXISTS inventory (
@@ -287,6 +321,15 @@ async function initMysqlDb(pool: any) {
         stockLevel INT,
         sku VARCHAR(255),
         status VARCHAR(50)
+      );
+    `);
+
+    await pool.execute(`
+      CREATE TABLE IF NOT EXISTS courts (
+        id VARCHAR(50) PRIMARY KEY,
+        name VARCHAR(255),
+        isPremium TINYINT(1) DEFAULT 0,
+        status VARCHAR(50) DEFAULT 'Available'
       );
     `);
 
@@ -358,17 +401,18 @@ async function initMysqlDb(pool: any) {
     const [bookingRows] = await pool.execute("SELECT COUNT(*) as count FROM bookings");
     const bookingCount = (bookingRows as any)[0]?.count || 0;
     if (bookingCount === 0) {
+      const todayStr = new Date().toISOString().split("T")[0];
       await pool.execute(
-        `INSERT INTO bookings (id, playerName, courtId, courtName, startTime, duration, type, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        ["b-1", "Team Alpha", "C1", "Court 1 (Premium)", "14:00", "2 Hours", "Team Training", "Confirmed"]
+        `INSERT INTO bookings (id, playerName, courtId, courtName, startTime, duration, type, status, bookingDate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ["b-1", "Team Alpha", "C1", "Court 1 (Premium)", "14:00", "2 Hours", "Team Training", "Confirmed", todayStr]
       );
       await pool.execute(
-        `INSERT INTO bookings (id, playerName, courtId, courtName, startTime, duration, type, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        ["b-2", "Local Tourney", "C2", "Court 2", "15:00", "3 Hours", "Tournament Match", "Confirmed"]
+        `INSERT INTO bookings (id, playerName, courtId, courtName, startTime, duration, type, status, bookingDate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ["b-2", "Local Tourney", "C2", "Court 2", "15:00", "3 Hours", "Tournament Match", "Confirmed", todayStr]
       );
       await pool.execute(
-        `INSERT INTO bookings (id, playerName, courtId, courtName, startTime, duration, type, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        ["b-3", "Alex Mercer", "C4", "Court 4 (Premium)", "18:00", "1.5 Hours", "Doubles Practice", "Confirmed"]
+        `INSERT INTO bookings (id, playerName, courtId, courtName, startTime, duration, type, status, bookingDate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ["b-3", "Alex Mercer", "C4", "Court 4 (Premium)", "18:00", "1.5 Hours", "Doubles Practice", "Confirmed", todayStr]
       );
     }
 
@@ -388,6 +432,18 @@ async function initMysqlDb(pool: any) {
         `INSERT INTO inventory (id, name, category, stockLevel, sku, status) VALUES (?, ?, ?, ?, ?, ?)`,
         ["i-3", "Overgrips (Pack of 3)", "Grips", 56, "GR-003", "In Stock"]
       );
+    }
+
+    // Pre-seed courts
+    const [courtRows] = await pool.execute("SELECT COUNT(*) as count FROM courts");
+    const courtCount = (courtRows as any)[0]?.count || 0;
+    if (courtCount === 0) {
+      await pool.execute("INSERT INTO courts (id, name, isPremium, status) VALUES (?, ?, ?, ?)", ["C1", "Court 1", 1, "Available"]);
+      await pool.execute("INSERT INTO courts (id, name, isPremium, status) VALUES (?, ?, ?, ?)", ["C2", "Court 2", 0, "Available"]);
+      await pool.execute("INSERT INTO courts (id, name, isPremium, status) VALUES (?, ?, ?, ?)", ["C3", "Court 3", 0, "Available"]);
+      await pool.execute("INSERT INTO courts (id, name, isPremium, status) VALUES (?, ?, ?, ?)", ["C4", "Court 4", 1, "Available"]);
+      await pool.execute("INSERT INTO courts (id, name, isPremium, status) VALUES (?, ?, ?, ?)", ["C5", "Court 5", 0, "Available"]);
+      await pool.execute("INSERT INTO courts (id, name, isPremium, status) VALUES (?, ?, ?, ?)", ["C6", "Court 6", 0, "Available"]);
     }
 
     // Pre-seed activities

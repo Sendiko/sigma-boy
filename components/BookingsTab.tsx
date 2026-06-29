@@ -12,14 +12,72 @@ export default function BookingsTab({
   isNewBookingModalOpen,
   setIsNewBookingModalOpen,
 }: BookingsTabProps) {
-  const { bookings, addBooking, cancelBooking, user, profile } = useSigma();
+  const { bookings, addBooking, cancelBooking, user, profile, courts } = useSigma();
 
   // Quick Book Form State
   const [playerName, setPlayerName] = useState("");
-  const [courtId, setCourtId] = useState("C1");
+  const [courtId, setCourtId] = useState("");
+
+  useEffect(() => {
+    if (courts.length > 0 && !courtId) {
+      setCourtId(courts[0].id);
+    }
+  }, [courts, courtId]);
   const [duration, setDuration] = useState("1.5 Hours");
-  const [startTime, setStartTime] = useState("16:00");
+  const [startTime, setStartTime] = useState("08:00");
   const [sessionType, setSessionType] = useState("Practice Session");
+
+  // Date slider state and helpers
+  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+
+  const dateStr = selectedDate.toISOString().split("T")[0]; // YYYY-MM-DD
+  const dailyBookings = bookings.filter((b) => {
+    const bDate = b.bookingDate || new Date().toISOString().split("T")[0];
+    return bDate === dateStr;
+  });
+
+  const formatSelectedDate = (date: Date) => {
+    const today = new Date();
+    const yesterday = new Date();
+    yesterday.setDate(today.getDate() - 1);
+    const tomorrow = new Date();
+    tomorrow.setDate(today.getDate() + 1);
+
+    const isSameDay = (d1: Date, d2: Date) =>
+      d1.getDate() === d2.getDate() &&
+      d1.getMonth() === d2.getMonth() &&
+      d1.getFullYear() === d2.getFullYear();
+
+    const dateOptions: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
+    const dateFormatted = date.toLocaleDateString("en-US", dateOptions);
+
+    if (isSameDay(date, today)) {
+      return `Today, ${dateFormatted}`;
+    } else if (isSameDay(date, yesterday)) {
+      return `Yesterday, ${dateFormatted}`;
+    } else if (isSameDay(date, tomorrow)) {
+      return `Tomorrow, ${dateFormatted}`;
+    } else {
+      const dayName = date.toLocaleDateString("en-US", { weekday: "long" });
+      return `${dayName}, ${dateFormatted}`;
+    }
+  };
+
+  const handlePrevDay = () => {
+    setSelectedDate((prev) => {
+      const nextDate = new Date(prev);
+      nextDate.setDate(prev.getDate() - 1);
+      return nextDate;
+    });
+  };
+
+  const handleNextDay = () => {
+    setSelectedDate((prev) => {
+      const nextDate = new Date(prev);
+      nextDate.setDate(prev.getDate() + 1);
+      return nextDate;
+    });
+  };
 
   // Lock playerName state to logged-in user profile name if role is not admin
   useEffect(() => {
@@ -33,16 +91,23 @@ export default function BookingsTab({
 
   // Time grid parameters
   const HOUR_WIDTH = 140; // Pixels per hour
-  const startHour = 14; // Grid starts at 14:00
-  const timeSlots = ["14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00"];
-  const courts = [
-    { id: "C1", name: "Court 1", isPremium: true },
-    { id: "C2", name: "Court 2", isPremium: false },
-    { id: "C3", name: "Court 3", isPremium: false },
-    { id: "C4", name: "Court 4", isPremium: true },
-    { id: "C5", name: "Court 5", isPremium: false },
-    { id: "C6", name: "Court 6", isPremium: false },
-  ];
+  const startHour = 6; // Grid starts at 06:00
+  const timeSlots = Array.from({ length: 19 }, (_, i) => {
+    const h = 6 + i;
+    return h < 10 ? `0${h}:00` : `${h}:00`;
+  });
+
+  // Generate dropdown options from 06:00 to 24:00 in 30-min intervals
+  const startTimeOptions = (() => {
+    const options = [];
+    for (let h = 6; h <= 23; h++) {
+      const hrStr = h < 10 ? `0${h}` : `${h}`;
+      options.push(`${hrStr}:00`);
+      options.push(`${hrStr}:30`);
+    }
+    options.push("24:00");
+    return options;
+  })();
 
   // Map startTime to pixel offset
   const getLeftOffset = (timeStr: string) => {
@@ -60,8 +125,11 @@ export default function BookingsTab({
     return 1 * HOUR_WIDTH; // Default to 1 hour
   };
 
-  // Check if a booking covers 16:00 (the current slot)
-  const isOccupiedAt16 = (booking: Booking) => {
+  // Check if a booking covers the current hour (defaulting to 10:00 if outside 6-24)
+  const isOccupiedCurrentHour = (booking: Booking) => {
+    const currentH = new Date().getHours();
+    const checkHour = currentH >= 6 && currentH <= 24 ? currentH : 10;
+
     const [startH, startM] = booking.startTime.split(":").map(Number);
     const startDecimal = startH + startM / 60;
     let durationHours = 1;
@@ -70,30 +138,39 @@ export default function BookingsTab({
     else if (booking.duration.includes("1.5 Hours")) durationHours = 1.5;
 
     const endDecimal = startDecimal + durationHours;
-    return startDecimal <= 16 && endDecimal > 16;
+    return startDecimal <= checkHour && endDecimal > checkHour;
   };
 
-  // Calculate stats
+  // Calculate stats using dailyBookings
   const occupiedCourtsCount = new Set(
-    bookings.filter(isOccupiedAt16).map((b) => b.courtId)
+    dailyBookings.filter(isOccupiedCurrentHour).map((b) => b.courtId)
   ).size;
   const availableCourtsCount = Math.max(0, courts.length - occupiedCourtsCount);
 
   // Submit Handler for Forms
   const handleQuickBookSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    addBooking(playerName, courtId, startTime, duration, sessionType);
+    addBooking(playerName, courtId, startTime, duration, sessionType, dateStr);
     setPlayerName("");
     setSessionType("Practice Session");
   };
 
   const handleModalBookSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    addBooking(playerName, courtId, startTime, duration, sessionType);
+    addBooking(playerName, courtId, startTime, duration, sessionType, dateStr);
     setPlayerName("");
     setSessionType("Practice Session");
     setIsNewBookingModalOpen(false);
   };
+
+  if (courts.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center p-8 text-brand-muted border border-brand-primary rounded-2xl bg-brand-surface/40 min-h-[300px] animate-fade-in">
+        <span className="material-symbols-outlined text-4xl text-brand-secondary animate-pulse">sports_tennis</span>
+        <p className="mt-2 text-sm font-semibold">No active courts registered. Please contact an administrator.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6 animate-slide-up flex-1 min-w-0">
@@ -104,14 +181,22 @@ export default function BookingsTab({
           <p className="text-sm text-brand-muted mt-1">Track and organize badminton sessions in real-time.</p>
         </div>
         <div className="flex items-center gap-2 bg-brand-surface border border-brand-primary p-1.5 rounded-xl self-stretch sm:self-auto justify-between sm:justify-start">
-          <button className="p-1.5 hover:text-brand-secondary transition-colors text-brand-text">
+          <button 
+            type="button"
+            onClick={handlePrevDay}
+            className="p-1.5 hover:text-brand-secondary transition-colors text-brand-text cursor-pointer"
+          >
             <span className="material-symbols-outlined text-md">chevron_left</span>
           </button>
-          <div className="flex items-center gap-2 px-3 text-sm font-semibold text-brand-text">
+          <div className="flex items-center gap-2 px-3 text-sm font-semibold text-brand-text select-none">
             <span className="material-symbols-outlined text-sm text-brand-secondary">calendar_today</span>
-            Today, Oct 26
+            {formatSelectedDate(selectedDate)}
           </div>
-          <button className="p-1.5 hover:text-brand-secondary transition-colors text-brand-text">
+          <button 
+            type="button"
+            onClick={handleNextDay}
+            className="p-1.5 hover:text-brand-secondary transition-colors text-brand-text cursor-pointer"
+          >
             <span className="material-symbols-outlined text-md">chevron_right</span>
           </button>
         </div>
@@ -121,89 +206,114 @@ export default function BookingsTab({
       <div className="flex flex-col lg:flex-row gap-6">
         {/* Left Column: Timeline Schedule */}
         <div className="flex-1 flex flex-col gap-4 min-w-0">
-          <div className="card-surface rounded-2xl overflow-hidden flex flex-col">
-            {/* Timeline Header (Sticky) */}
-            <div className="flex border-b border-brand-primary bg-brand-surface sticky top-0 z-20">
-              <div className="w-24 shrink-0 border-r border-brand-primary p-3 flex items-center justify-center bg-brand-surface">
-                <span className="text-xs font-bold text-brand-secondary uppercase tracking-wider">Courts</span>
-              </div>
-              <div className="flex-1 flex overflow-x-auto timeline-scroll select-none">
-                {timeSlots.map((time, idx) => (
-                  <div
-                    key={time}
-                    style={{ width: HOUR_WIDTH }}
-                    className={`shrink-0 p-3 text-center border-r border-brand-primary/30 text-xs font-semibold ${
-                      time.startsWith("16")
-                        ? "text-brand-secondary bg-brand-primary/20 border-x border-brand-secondary/35"
-                        : "text-brand-muted"
-                    }`}
-                  >
-                    {time} {time.startsWith("16") ? "(Now)" : ""}
+          <div className="card-surface rounded-2xl overflow-hidden flex flex-col border border-brand-primary">
+            <div className="flex overflow-x-auto timeline-scroll">
+              {/* Left Column (Sticky Court Titles) */}
+              <div className="w-24 shrink-0 bg-brand-surface sticky left-0 z-20 border-r border-brand-primary select-none flex flex-col divide-y divide-brand-primary/40">
+                {/* Courts Header */}
+                <div className="h-12 flex items-center justify-center text-xs font-bold text-brand-secondary uppercase tracking-wider">
+                  Courts
+                </div>
+                {/* Court list */}
+                {courts.map((court) => (
+                  <div key={court.id} className="h-20 p-3 flex flex-col items-center justify-center bg-brand-surface relative">
+                    <span className="text-xl font-extrabold text-brand-text leading-none flex items-center gap-1.5">
+                      {court.id}
+                      {court.status !== "Available" && (
+                        <span className={`w-2 h-2 rounded-full ${court.status === "Maintenance" ? "bg-yellow-400 animate-pulse" : "bg-brand-accent animate-pulse"}`} title={court.status}></span>
+                      )}
+                    </span>
+                    {court.isPremium && (
+                      <span className="text-[8px] font-bold text-brand-secondary bg-brand-secondary/15 px-1.5 py-0.5 rounded-full mt-1.5 uppercase tracking-wide">
+                        Premium
+                      </span>
+                    )}
                   </div>
                 ))}
               </div>
-            </div>
 
-            {/* Court Rows */}
-            <div className="flex-1 flex flex-col bg-brand-floor divide-y divide-brand-primary/40">
-              {courts.map((court) => {
-                const courtBookings = bookings.filter((b) => b.courtId === court.id);
-
-                return (
-                  <div key={court.id} className="flex hover:bg-brand-surface/20 transition-colors group h-20 relative">
-                    {/* Court Header Title */}
-                    <div className="w-24 shrink-0 border-r border-brand-primary p-3 flex flex-col items-center justify-center bg-brand-surface z-10 select-none">
-                      <span className="text-xl font-extrabold text-brand-text leading-none">{court.id}</span>
-                      {court.isPremium && (
-                        <span className="text-[8px] font-bold text-brand-secondary bg-brand-secondary/15 px-1.5 py-0.5 rounded-full mt-1.5 uppercase tracking-wide">
-                          Premium
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Timeline row track */}
-                    <div className="flex-1 flex overflow-x-auto timeline-scroll relative">
-                      {/* Vertical Grid lines */}
-                      <div className="absolute inset-0 flex pointer-events-none select-none">
-                        {timeSlots.map((time) => (
-                          <div
-                            key={time}
-                            style={{ width: HOUR_WIDTH }}
-                            className={`shrink-0 h-full border-r border-brand-primary/10 ${
-                              time.startsWith("16") ? "bg-brand-primary/5" : ""
-                            }`}
-                          ></div>
-                        ))}
+              {/* Scrollable Timeline Grid */}
+              <div className="flex-1 flex flex-col divide-y divide-brand-primary/40 min-w-max">
+                {/* Time Slots Header */}
+                <div className="flex bg-brand-surface h-12 divide-x divide-brand-primary/30">
+                  {timeSlots.map((time) => {
+                    const currentH = new Date().getHours();
+                    const isNow = time.startsWith(currentH < 10 ? `0${currentH}` : `${currentH}`);
+                    return (
+                      <div
+                        key={time}
+                        style={{ width: HOUR_WIDTH }}
+                        className={`shrink-0 h-full flex items-center justify-center text-xs font-semibold ${
+                          isNow
+                            ? "text-brand-secondary bg-brand-primary/20 font-bold"
+                            : "text-brand-muted"
+                        }`}
+                      >
+                        {time} {isNow ? "(Now)" : ""}
                       </div>
+                    );
+                  })}
+                </div>
 
-                      {/* Render absolute booking blocks */}
-                      {courtBookings.map((booking) => {
-                        const left = getLeftOffset(booking.startTime);
-                        const width = getWidth(booking.duration);
+                {/* Court Grid Rows */}
+                <div className="flex-1 flex flex-col divide-y divide-brand-primary/40 bg-brand-floor">
+                  {courts.map((court) => {
+                    const courtBookings = dailyBookings.filter((b) => b.courtId === court.id);
 
-                        return (
-                          <button
-                            key={booking.id}
-                            onClick={() => setSelectedBooking(booking)}
-                            style={{ left, width }}
-                            className="absolute top-2 bottom-2 bg-brand-surface border border-brand-primary hover:border-brand-secondary/60 hover:bg-brand-surface-container rounded-xl p-2 flex flex-col justify-center overflow-hidden transition-all text-left shadow-md glow-secondary/10 group/item active:scale-98"
-                          >
-                            <div className="flex items-center gap-1.5">
-                              <span className="w-2 h-2 rounded-full bg-brand-secondary glow-secondary"></span>
-                              <span className="text-xs font-bold text-brand-text truncate">
-                                {booking.playerName}
-                              </span>
+                    return (
+                      <div key={court.id} className="h-20 relative group hover:bg-brand-surface/20 transition-colors">
+                        {court.status !== "Available" && (
+                          <div className="absolute inset-0 bg-brand-floor/70 backdrop-blur-[0.5px] z-10 flex items-center justify-center pointer-events-auto select-none">
+                            <div className="flex items-center gap-1.5 text-[10px] font-bold text-yellow-400 bg-yellow-950/60 border border-yellow-500/20 px-3 py-1 rounded-xl uppercase tracking-wider animate-pulse">
+                              <span className="material-symbols-outlined text-[14px]">engineering</span>
+                              {court.status}
                             </div>
-                            <span className="text-[10px] text-brand-secondary/80 font-medium mt-1 truncate">
-                              {booking.startTime} - {booking.type}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
+                          </div>
+                        )}
+                        {/* Vertical Grid lines */}
+                        <div className="absolute inset-0 flex pointer-events-none select-none divide-x divide-brand-primary/10">
+                          {timeSlots.map((time) => {
+                            const currentH = new Date().getHours();
+                            const isNow = time.startsWith(currentH < 10 ? `0${currentH}` : `${currentH}`);
+                            return (
+                              <div
+                                key={time}
+                                style={{ width: HOUR_WIDTH }}
+                                className={`shrink-0 h-full ${isNow ? "bg-brand-primary/5" : ""}`}
+                              ></div>
+                            );
+                          })}
+                        </div>
+
+                        {/* Render booking blocks */}
+                        {courtBookings.map((booking) => {
+                          const left = getLeftOffset(booking.startTime);
+                          const width = getWidth(booking.duration);
+
+                          return (
+                            <button
+                              key={booking.id}
+                              onClick={() => setSelectedBooking(booking)}
+                              style={{ left, width }}
+                              className="absolute top-2 bottom-2 bg-brand-surface border border-brand-primary hover:border-brand-secondary/60 hover:bg-brand-surface-container rounded-xl p-2 flex flex-col justify-center overflow-hidden transition-all text-left shadow-md glow-secondary/10 group/item active:scale-98"
+                            >
+                              <div className="flex items-center gap-1.5">
+                                <span className="w-2.5 h-2.5 rounded-full bg-brand-secondary shrink-0"></span>
+                                <p className="text-xs font-bold text-brand-text truncate leading-none">
+                                  {booking.playerName}
+                                </p>
+                              </div>
+                              <span className="text-[10px] text-brand-muted font-semibold mt-1 truncate">
+                                {booking.startTime} - {booking.type}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </div>
           <p className="text-xs text-brand-muted italic">* Click on any booking block to manage or cancel the reservation.</p>
@@ -255,7 +365,7 @@ export default function BookingsTab({
                     onChange={(e) => setCourtId(e.target.value)}
                     className="w-full bg-brand-floor border border-brand-primary rounded-xl py-2 px-3 text-sm text-brand-text focus:border-brand-secondary focus:ring-1 focus:ring-brand-secondary focus:outline-none transition-all"
                   >
-                    {courts.map((c) => (
+                    {courts.filter((c) => c.status === "Available").map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.id} {c.isPremium ? "(Prem)" : ""}
                       </option>
@@ -285,17 +395,9 @@ export default function BookingsTab({
                     onChange={(e) => setStartTime(e.target.value)}
                     className="w-full bg-brand-floor border border-brand-primary rounded-xl py-2 px-3 text-sm text-brand-text focus:border-brand-secondary focus:ring-1 focus:ring-brand-secondary focus:outline-none transition-all"
                   >
-                    <option value="14:00">14:00</option>
-                    <option value="14:30">14:30</option>
-                    <option value="15:00">15:00</option>
-                    <option value="15:30">15:30</option>
-                    <option value="16:00">16:00</option>
-                    <option value="16:30">16:30</option>
-                    <option value="17:00">17:00</option>
-                    <option value="17:30">17:30</option>
-                    <option value="18:00">18:00</option>
-                    <option value="18:30">18:30</option>
-                    <option value="19:00">19:00</option>
+                    {startTimeOptions.map((opt) => (
+                      <option key={opt} value={opt}>{opt}</option>
+                    ))}
                   </select>
                 </div>
                 <div>
@@ -429,7 +531,7 @@ export default function BookingsTab({
                     onChange={(e) => setCourtId(e.target.value)}
                     className="w-full bg-brand-floor border border-brand-primary rounded-xl py-2 px-3 text-sm text-brand-text focus:border-brand-secondary focus:ring-1 focus:ring-brand-secondary focus:outline-none transition-all"
                   >
-                    {courts.map((c) => (
+                    {courts.filter((c) => c.status === "Available").map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name} {c.isPremium ? "(Premium)" : ""}
                       </option>
@@ -459,17 +561,9 @@ export default function BookingsTab({
                     onChange={(e) => setStartTime(e.target.value)}
                     className="w-full bg-brand-floor border border-brand-primary rounded-xl py-2 px-3 text-sm text-brand-text focus:border-brand-secondary focus:ring-1 focus:ring-brand-secondary focus:outline-none transition-all"
                   >
-                    <option value="14:00">14:00</option>
-                    <option value="14:30">14:30</option>
-                    <option value="15:00">15:00</option>
-                    <option value="15:30">15:30</option>
-                    <option value="16:00">16:00</option>
-                    <option value="16:30">16:30</option>
-                    <option value="17:00">17:00</option>
-                    <option value="17:30">17:30</option>
-                    <option value="18:00">18:00</option>
-                    <option value="18:30">18:30</option>
-                    <option value="19:00">19:00</option>
+                    {startTimeOptions.map((opt) => (
+                      <option key={opt} value={opt}>{opt}</option>
+                    ))}
                   </select>
                 </div>
                 <div>

@@ -6,12 +6,13 @@ import { MobileHeader, MobileBottomNav } from "../components/MobileHeaderNav";
 import BookingsTab from "../components/BookingsTab";
 import InventoryTab from "../components/InventoryTab";
 import ProfileTab from "../components/ProfileTab";
+import CourtsTab from "../components/CourtsTab";
 import { useSigma } from "./context/SigmaContext";
 
 import Login from "../components/Login";
 
 export default function Home() {
-  const [activeTab, setActiveTab] = useState<"bookings" | "inventory" | "profile">("bookings");
+  const [activeTab, setActiveTab] = useState<"bookings" | "inventory" | "profile" | "courts">("bookings");
   const [isNewBookingModalOpen, setIsNewBookingModalOpen] = useState(false);
 
   // Notifications / Settings popup state
@@ -105,8 +106,9 @@ export default function Home() {
               setIsNewBookingModalOpen={setIsNewBookingModalOpen}
             />
           )}
-          {activeTab === "inventory" && <InventoryTab />}
+          {activeTab === "inventory" && user?.role === "admin" && <InventoryTab />}
           {activeTab === "profile" && <ProfileTab />}
+          {activeTab === "courts" && user?.role === "admin" && <CourtsTab />}
         </main>
 
         {/* Mobile Bottom Navigation Bar */}

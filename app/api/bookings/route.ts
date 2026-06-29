@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { courtId, startTime, duration, type } = body;
+    const { courtId, startTime, duration, type, bookingDate } = body;
     let { playerName } = body;
 
     if (!courtId || !startTime || !duration) {
@@ -39,6 +39,53 @@ export async function POST(request: Request) {
       playerName = profile?.name || "Walk-in Guest";
     } else {
       playerName = playerName || "Walk-in Guest";
+    }
+
+    const todayStr = new Date().toISOString().split("T")[0];
+    const dateVal = bookingDate || todayStr;
+
+    // Validate that court is Available
+    const courtDetails = await dbQueryOne("SELECT status FROM courts WHERE id = ?", [courtId]);
+    if (courtDetails && courtDetails.status !== "Available") {
+      return NextResponse.json(
+        { error: `Cannot book: Court is currently marked as ${courtDetails.status}.` },
+        { status: 409 }
+      );
+    }
+
+    // Overlap validation
+    const existingBookings = await dbQuery(
+      "SELECT startTime, duration, playerName FROM bookings WHERE courtId = ? AND bookingDate = ?",
+      [courtId, dateVal]
+    );
+
+    const parseTimeToDecimal = (timeStr: string): number => {
+      const [h, m] = timeStr.split(":").map(Number);
+      return h + m / 60;
+    };
+
+    const getDurationHours = (durStr: string): number => {
+      if (durStr.includes("3 Hours") || durStr.includes("180 mins")) return 3;
+      if (durStr.includes("2 Hours") || durStr.includes("120 mins")) return 2;
+      if (durStr.includes("1.5 Hours") || durStr.includes("90 mins")) return 1.5;
+      return 1;
+    };
+
+    const newStart = parseTimeToDecimal(startTime);
+    const newDur = getDurationHours(duration);
+    const newEnd = newStart + newDur;
+
+    for (const eb of existingBookings) {
+      const extStart = parseTimeToDecimal(eb.startTime);
+      const extDur = getDurationHours(eb.duration);
+      const extEnd = extStart + extDur;
+
+      if (newStart < extEnd && newEnd > extStart) {
+        return NextResponse.json(
+          { error: `Conflict: Court is already booked by ${eb.playerName} from ${eb.startTime} for ${eb.duration}.` },
+          { status: 409 }
+        );
+      }
     }
 
     const courtsMap: { [key: string]: string } = {
@@ -56,9 +103,9 @@ export async function POST(request: Request) {
     const status = "Confirmed";
 
     await dbExecute(`
-      INSERT INTO bookings (id, playerName, courtId, courtName, startTime, duration, type, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `, [id, playerName, courtId, courtName, startTime, duration, sessionType, status]);
+      INSERT INTO bookings (id, playerName, courtId, courtName, startTime, duration, type, status, bookingDate)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `, [id, playerName, courtId, courtName, startTime, duration, sessionType, status, dateVal]);
 
     // Log this action in activities
     const activityId = `a-${Date.now()}`;
@@ -81,6 +128,7 @@ export async function POST(request: Request) {
       duration,
       type: sessionType,
       status,
+      bookingDate: dateVal,
     };
 
     return NextResponse.json(newBooking);

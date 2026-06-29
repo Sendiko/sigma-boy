@@ -4,8 +4,8 @@ import React from "react";
 import { useSigma } from "../app/context/SigmaContext";
 
 interface MobileHeaderNavProps {
-  activeTab: "bookings" | "inventory" | "profile";
-  setActiveTab: (tab: "bookings" | "inventory" | "profile") => void;
+  activeTab: "bookings" | "inventory" | "profile" | "courts";
+  setActiveTab: (tab: "bookings" | "inventory" | "profile" | "courts") => void;
   onNotificationsClick: () => void;
   onSettingsClick: () => void;
 }
@@ -75,6 +75,8 @@ export function MobileBottomNav({
   activeTab,
   setActiveTab,
 }: Pick<MobileHeaderNavProps, "activeTab" | "setActiveTab">) {
+  const { user } = useSigma();
+
   return (
     <nav className="md:hidden fixed bottom-0 w-full bg-brand-surface border-t border-brand-primary flex justify-around items-center py-2 z-40 shadow-[0_-4px_20px_rgba(0,0,0,0.3)]">
       <button
@@ -89,17 +91,19 @@ export function MobileBottomNav({
         <span className="text-[10px] font-bold tracking-wide">Bookings</span>
       </button>
 
-      <button
-        onClick={() => setActiveTab("inventory")}
-        className={`flex flex-col items-center gap-0.5 p-1 transition-all ${
-          activeTab === "inventory" ? "text-brand-secondary" : "text-brand-muted hover:text-brand-text"
-        }`}
-      >
-        <span className={`material-symbols-outlined text-[24px] ${activeTab === "inventory" ? "filled" : ""}`}>
-          inventory_2
-        </span>
-        <span className="text-[10px] font-bold tracking-wide">Inventory</span>
-      </button>
+      {user?.role === "admin" && (
+        <button
+          onClick={() => setActiveTab("inventory")}
+          className={`flex flex-col items-center gap-0.5 p-1 transition-all ${
+            activeTab === "inventory" ? "text-brand-secondary" : "text-brand-muted hover:text-brand-text"
+          }`}
+        >
+          <span className={`material-symbols-outlined text-[24px] ${activeTab === "inventory" ? "filled" : ""}`}>
+            inventory_2
+          </span>
+          <span className="text-[10px] font-bold tracking-wide">Inventory</span>
+        </button>
+      )}
 
       <button
         onClick={() => setActiveTab("profile")}
@@ -112,6 +116,20 @@ export function MobileBottomNav({
         </span>
         <span className="text-[10px] font-bold tracking-wide">Profile</span>
       </button>
+
+      {user?.role === "admin" && (
+        <button
+          onClick={() => setActiveTab("courts")}
+          className={`flex flex-col items-center gap-0.5 p-1 transition-all ${
+            activeTab === "courts" ? "text-brand-secondary" : "text-brand-muted hover:text-brand-text"
+          }`}
+        >
+          <span className={`material-symbols-outlined text-[24px] ${activeTab === "courts" ? "filled" : ""}`}>
+            grid_view
+          </span>
+          <span className="text-[10px] font-bold tracking-wide">Courts</span>
+        </button>
+      )}
     </nav>
   );
 }
