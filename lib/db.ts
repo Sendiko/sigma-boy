@@ -1,6 +1,12 @@
 import { DatabaseSync } from "node:sqlite";
 import path from "path";
 import crypto from "crypto";
+import { ProfileSeeder } from "./seeders/ProfileSeeder";
+import { AdminSeeder } from "./seeders/AdminSeeder";
+import { BookingSeeder } from "./seeders/BookingSeeder";
+import { InventorySeeder } from "./seeders/InventorySeeder";
+import { CourtSeeder } from "./seeders/CourtSeeder";
+import { ActivitySeeder } from "./seeders/ActivitySeeder";
 
 // We dynamically require mysql2 to avoid import crashes in environments that only run SQLite
 const mysql = require("mysql2/promise");
@@ -8,6 +14,13 @@ const mysql = require("mysql2/promise");
 export function hashPassword(password: string): string {
   return crypto.createHash("sha256").update(password).digest("hex");
 }
+
+const profileSeeder = new ProfileSeeder();
+const adminSeeder = new AdminSeeder();
+const bookingSeeder = new BookingSeeder();
+const inventorySeeder = new InventorySeeder();
+const courtSeeder = new CourtSeeder();
+const activitySeeder = new ActivitySeeder();
 
 const isMysql = process.env.DATABASE_TYPE === "mysql";
 
@@ -163,6 +176,13 @@ function initSqliteDb(db: DatabaseSync) {
     );
   `);
 
+  const profileSeeds = profileSeeder.seed();
+  const userSeeds = adminSeeder.seed();
+  const bookingSeeds = bookingSeeder.seed();
+  const inventorySeeds = inventorySeeder.seed();
+  const courtSeeds = courtSeeder.seed();
+  const activitySeeds = activitySeeder.seed();
+
   // Pre-seed profiles
   const profileCountResult = db.prepare("SELECT COUNT(*) as count FROM profile").get() as any;
   if (!profileCountResult || profileCountResult.count === 0) {
@@ -170,36 +190,22 @@ function initSqliteDb(db: DatabaseSync) {
       INSERT INTO profile (id, name, membership, bio, avatar, matchesPlayed, winRate, speed, stamina, accuracy, agility)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    
-    // Player
-    insertProfile.run(
-      "default",
-      "Alex Mercer",
-      "Pro Member",
-      "Aggressive baseline player. Focus on stamina and shot accuracy. Managing team 'Sigma Strikers'.",
-      "https://lh3.googleusercontent.com/aida-public/AB6AXuD2a4tJyQghEBhkZ2w6e4ON4qH4CPxEV_7QmH-KPzGkrykXp1yeKfNZ6LEUB-zlDasYXRSrDNeKzWC9fo3P5IcrNyZxLqz8RbHx_lSb9OVNe32oc8VBmPZ0TQfi0stYdz6YroA2zv5dAUHt_52ElaYmbYzNwVfweZimXGjr46swSNmzgWGcp-53UsaMjgxTGIC-98gSdiBU-iHWRscDsAc8FI0hEtBXsbbTIoUu5K2CTSlCzCY4dR6BVyRhyTuR8nBw-NJPuxAtwYrN",
-      142,
-      68,
-      85,
-      90,
-      75,
-      80
-    );
 
-    // Admin
-    insertProfile.run(
-      "admin",
-      "Arena Admin",
-      "Staff Admin",
-      "Chief administrator for Sigma Arena. Oversees bookings, equipment inventory, and player membership status.",
-      "https://lh3.googleusercontent.com/aida-public/AB6AXuD2a4tJyQghEBhkZ2w6e4ON4qH4CPxEV_7QmH-KPzGkrykXp1yeKfNZ6LEUB-zlDasYXRSrDNeKzWC9fo3P5IcrNyZxLqz8RbHx_lSb9OVNe32oc8VBmPZ0TQfi0stYdz6YroA2zv5dAUHt_52ElaYmbYzNwVfweZimXGjr46swSNmzgWGcp-53UsaMjgxTGIC-98gSdiBU-iHWRscDsAc8FI0hEtBXsbbTIoUu5K2CTSlCzCY4dR6BVyRhyTuR8nBw-NJPuxAtwYrN",
-      0,
-      0,
-      95,
-      95,
-      95,
-      95
-    );
+    profileSeeds.forEach((profile) => {
+      insertProfile.run(
+        profile.id,
+        profile.name,
+        profile.membership,
+        profile.bio,
+        profile.avatar,
+        profile.matchesPlayed,
+        profile.winRate,
+        profile.speed,
+        profile.stamina,
+        profile.accuracy,
+        profile.agility
+      );
+    });
   }
 
   // Pre-seed users
@@ -208,8 +214,9 @@ function initSqliteDb(db: DatabaseSync) {
     const insertUser = db.prepare(`
       INSERT INTO users (id, username, password, role, profileId) VALUES (?, ?, ?, ?, ?)
     `);
-    insertUser.run("u-1", "admin", hashPassword("admin123"), "admin", "admin");
-    insertUser.run("u-2", "player", hashPassword("player123"), "user", "default");
+    userSeeds.forEach((user) => {
+      insertUser.run(user.id, user.username, hashPassword(user.password), user.role, user.profileId);
+    });
   }
 
   // Pre-seed bookings
@@ -219,10 +226,21 @@ function initSqliteDb(db: DatabaseSync) {
       INSERT INTO bookings (id, playerName, courtId, courtName, startTime, duration, type, status, bookingDate)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    const todayStr = new Date().toISOString().split("T")[0];
-    insertBooking.run("b-1", "Team Alpha", "C1", "Court 1 (Premium)", "14:00", "2 Hours", "Team Training", "Confirmed", todayStr);
-    insertBooking.run("b-2", "Local Tourney", "C2", "Court 2", "15:00", "3 Hours", "Tournament Match", "Confirmed", todayStr);
-    insertBooking.run("b-3", "Alex Mercer", "C4", "Court 4 (Premium)", "18:00", "1.5 Hours", "Doubles Practice", "Confirmed", todayStr);
+
+    bookingSeeds.forEach((booking) => {
+      const bookingDate = booking.bookingDate || new Date().toISOString().split("T")[0];
+      insertBooking.run(
+        booking.id,
+        booking.playerName,
+        booking.courtId,
+        booking.courtName,
+        booking.startTime,
+        booking.duration,
+        booking.type,
+        booking.status,
+        bookingDate
+      );
+    });
   }
 
   // Pre-seed inventory
@@ -232,9 +250,9 @@ function initSqliteDb(db: DatabaseSync) {
       INSERT INTO inventory (id, name, category, stockLevel, sku, status)
       VALUES (?, ?, ?, ?, ?, ?)
     `);
-    insertInventory.run("i-1", "Pro Racket V2", "Rackets", 24, "RC-001", "In Stock");
-    insertInventory.run("i-2", "Shuttlecocks (Tubes)", "Consumables", 3, "SC-T77", "Low Stock");
-    insertInventory.run("i-3", "Overgrips (Pack of 3)", "Grips", 56, "GR-003", "In Stock");
+    inventorySeeds.forEach((item) => {
+      insertInventory.run(item.id, item.name, item.category, item.stockLevel, item.sku, item.status);
+    });
   }
 
   // Pre-seed courts
@@ -243,12 +261,9 @@ function initSqliteDb(db: DatabaseSync) {
     const insertCourt = db.prepare(`
       INSERT INTO courts (id, name, isPremium, status) VALUES (?, ?, ?, ?)
     `);
-    insertCourt.run("C1", "Court 1", 1, "Available");
-    insertCourt.run("C2", "Court 2", 0, "Available");
-    insertCourt.run("C3", "Court 3", 0, "Available");
-    insertCourt.run("C4", "Court 4", 1, "Available");
-    insertCourt.run("C5", "Court 5", 0, "Available");
-    insertCourt.run("C6", "Court 6", 0, "Available");
+    courtSeeds.forEach((court) => {
+      insertCourt.run(court.id, court.name, court.isPremium, court.status);
+    });
   }
 
   // Pre-seed activities
@@ -258,10 +273,9 @@ function initSqliteDb(db: DatabaseSync) {
       INSERT INTO activities (id, description, icon, createdAt)
       VALUES (?, ?, ?, ?)
     `);
-    const now = Date.now();
-    insertActivity.run("a-1", "Won a match against David K. (21-18, 21-15)", "emoji_events", now - 2 * 60 * 60 * 1000);
-    insertActivity.run("a-2", "Booked a session for Thursday evening on Court 4.", "bookmark_added", now - 24 * 60 * 60 * 1000);
-    insertActivity.run("a-3", "Renewed Pro Membership for 3 months.", "payments", now - 3 * 24 * 60 * 60 * 1000);
+    activitySeeds.forEach((activity) => {
+      insertActivity.run(activity.id, activity.description, activity.icon, activity.createdAt);
+    });
   }
 }
 
@@ -342,127 +356,94 @@ async function initMysqlDb(pool: any) {
       );
     `);
 
+    const profileSeeds = profileSeeder.seed();
+    const userSeeds = adminSeeder.seed();
+    const bookingSeeds = bookingSeeder.seed();
+    const inventorySeeds = inventorySeeder.seed();
+    const courtSeeds = courtSeeder.seed();
+    const activitySeeds = activitySeeder.seed();
+
     // Pre-seed profiles
     const [profileRows] = await pool.execute("SELECT COUNT(*) as count FROM profile");
     const profileCount = (profileRows as any)[0]?.count || 0;
     if (profileCount === 0) {
-      await pool.execute(
-        `INSERT INTO profile (id, name, membership, bio, avatar, matchesPlayed, winRate, speed, stamina, accuracy, agility)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          "default",
-          "Alex Mercer",
-          "Pro Member",
-          "Aggressive baseline player. Focus on stamina and shot accuracy. Managing team 'Sigma Strikers'.",
-          "https://lh3.googleusercontent.com/aida-public/AB6AXuD2a4tJyQghEBhkZ2w6e4ON4qH4CPxEV_7QmH-KPzGkrykXp1yeKfNZ6LEUB-zlDasYXRSrDNeKzWC9fo3P5IcrNyZxLqz8RbHx_lSb9OVNe32oc8VBmPZ0TQfi0stYdz6YroA2zv5dAUHt_52ElaYmbYzNwVfweZimXGjr46swSNmzgWGcp-53UsaMjgxTGIC-98gSdiBU-iHWRscDsAc8FI0hEtBXsbbTIoUu5K2CTSlCzCY4dR6BVyRhyTuR8nBw-NJPuxAtwYrN",
-          142,
-          68,
-          85,
-          90,
-          75,
-          80,
-        ]
-      );
-
-      await pool.execute(
-        `INSERT INTO profile (id, name, membership, bio, avatar, matchesPlayed, winRate, speed, stamina, accuracy, agility)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          "admin",
-          "Arena Admin",
-          "Staff Admin",
-          "Chief administrator for Sigma Arena. Oversees bookings, equipment inventory, and player membership status.",
-          "https://lh3.googleusercontent.com/aida-public/AB6AXuD2a4tJyQghEBhkZ2w6e4ON4qH4CPxEV_7QmH-KPzGkrykXp1yeKfNZ6LEUB-zlDasYXRSrDNeKzWC9fo3P5IcrNyZxLqz8RbHx_lSb9OVNe32oc8VBmPZ0TQfi0stYdz6YroA2zv5dAUHt_52ElaYmbYzNwVfweZimXGjr46swSNmzgWGcp-53UsaMjgxTGIC-98gSdiBU-iHWRscDsAc8FI0hEtBXsbbTIoUu5K2CTSlCzCY4dR6BVyRhyTuR8nBw-NJPuxAtwYrN",
-          0,
-          0,
-          95,
-          95,
-          95,
-          95,
-        ]
-      );
+      for (const profile of profileSeeds) {
+        await pool.execute(
+          `INSERT INTO profile (id, name, membership, bio, avatar, matchesPlayed, winRate, speed, stamina, accuracy, agility)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            profile.id,
+            profile.name,
+            profile.membership,
+            profile.bio,
+            profile.avatar,
+            profile.matchesPlayed,
+            profile.winRate,
+            profile.speed,
+            profile.stamina,
+            profile.accuracy,
+            profile.agility,
+          ]
+        );
+      }
     }
 
     // Pre-seed users
     const [userRows] = await pool.execute("SELECT COUNT(*) as count FROM users");
     const userCount = (userRows as any)[0]?.count || 0;
     if (userCount === 0) {
-      await pool.execute(
-        `INSERT INTO users (id, username, password, role, profileId) VALUES (?, ?, ?, ?, ?)`,
-        ["u-1", "admin", hashPassword("admin123"), "admin", "admin"]
-      );
-      await pool.execute(
-        `INSERT INTO users (id, username, password, role, profileId) VALUES (?, ?, ?, ?, ?)`,
-        ["u-2", "player", hashPassword("player123"), "user", "default"]
-      );
+      for (const user of userSeeds) {
+        await pool.execute(
+          `INSERT INTO users (id, username, password, role, profileId) VALUES (?, ?, ?, ?, ?)`,
+          [user.id, user.username, hashPassword(user.password), user.role, user.profileId]
+        );
+      }
     }
 
     // Pre-seed bookings
     const [bookingRows] = await pool.execute("SELECT COUNT(*) as count FROM bookings");
     const bookingCount = (bookingRows as any)[0]?.count || 0;
     if (bookingCount === 0) {
-      const todayStr = new Date().toISOString().split("T")[0];
-      await pool.execute(
-        `INSERT INTO bookings (id, playerName, courtId, courtName, startTime, duration, type, status, bookingDate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        ["b-1", "Team Alpha", "C1", "Court 1 (Premium)", "14:00", "2 Hours", "Team Training", "Confirmed", todayStr]
-      );
-      await pool.execute(
-        `INSERT INTO bookings (id, playerName, courtId, courtName, startTime, duration, type, status, bookingDate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        ["b-2", "Local Tourney", "C2", "Court 2", "15:00", "3 Hours", "Tournament Match", "Confirmed", todayStr]
-      );
-      await pool.execute(
-        `INSERT INTO bookings (id, playerName, courtId, courtName, startTime, duration, type, status, bookingDate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        ["b-3", "Alex Mercer", "C4", "Court 4 (Premium)", "18:00", "1.5 Hours", "Doubles Practice", "Confirmed", todayStr]
-      );
+      for (const booking of bookingSeeds) {
+        const bookingDate = booking.bookingDate || new Date().toISOString().split("T")[0];
+        await pool.execute(
+          `INSERT INTO bookings (id, playerName, courtId, courtName, startTime, duration, type, status, bookingDate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [booking.id, booking.playerName, booking.courtId, booking.courtName, booking.startTime, booking.duration, booking.type, booking.status, bookingDate]
+        );
+      }
     }
 
     // Pre-seed inventory
     const [inventoryRows] = await pool.execute("SELECT COUNT(*) as count FROM inventory");
     const inventoryCount = (inventoryRows as any)[0]?.count || 0;
     if (inventoryCount === 0) {
-      await pool.execute(
-        `INSERT INTO inventory (id, name, category, stockLevel, sku, status) VALUES (?, ?, ?, ?, ?, ?)`,
-        ["i-1", "Pro Racket V2", "Rackets", 24, "RC-001", "In Stock"]
-      );
-      await pool.execute(
-        `INSERT INTO inventory (id, name, category, stockLevel, sku, status) VALUES (?, ?, ?, ?, ?, ?)`,
-        ["i-2", "Shuttlecocks (Tubes)", "Consumables", 3, "SC-T77", "Low Stock"]
-      );
-      await pool.execute(
-        `INSERT INTO inventory (id, name, category, stockLevel, sku, status) VALUES (?, ?, ?, ?, ?, ?)`,
-        ["i-3", "Overgrips (Pack of 3)", "Grips", 56, "GR-003", "In Stock"]
-      );
+      for (const item of inventorySeeds) {
+        await pool.execute(
+          `INSERT INTO inventory (id, name, category, stockLevel, sku, status) VALUES (?, ?, ?, ?, ?, ?)`,
+          [item.id, item.name, item.category, item.stockLevel, item.sku, item.status]
+        );
+      }
     }
 
     // Pre-seed courts
     const [courtRows] = await pool.execute("SELECT COUNT(*) as count FROM courts");
     const courtCount = (courtRows as any)[0]?.count || 0;
     if (courtCount === 0) {
-      await pool.execute("INSERT INTO courts (id, name, isPremium, status) VALUES (?, ?, ?, ?)", ["C1", "Court 1", 1, "Available"]);
-      await pool.execute("INSERT INTO courts (id, name, isPremium, status) VALUES (?, ?, ?, ?)", ["C2", "Court 2", 0, "Available"]);
-      await pool.execute("INSERT INTO courts (id, name, isPremium, status) VALUES (?, ?, ?, ?)", ["C3", "Court 3", 0, "Available"]);
-      await pool.execute("INSERT INTO courts (id, name, isPremium, status) VALUES (?, ?, ?, ?)", ["C4", "Court 4", 1, "Available"]);
-      await pool.execute("INSERT INTO courts (id, name, isPremium, status) VALUES (?, ?, ?, ?)", ["C5", "Court 5", 0, "Available"]);
-      await pool.execute("INSERT INTO courts (id, name, isPremium, status) VALUES (?, ?, ?, ?)", ["C6", "Court 6", 0, "Available"]);
+      for (const court of courtSeeds) {
+        await pool.execute("INSERT INTO courts (id, name, isPremium, status) VALUES (?, ?, ?, ?)", [court.id, court.name, court.isPremium, court.status]);
+      }
     }
 
     // Pre-seed activities
     const [activityRows] = await pool.execute("SELECT COUNT(*) as count FROM activities");
     const activityCount = (activityRows as any)[0]?.count || 0;
     if (activityCount === 0) {
-      const now = Date.now();
-      await pool.execute(
-        `INSERT INTO activities (id, description, icon, createdAt) VALUES (?, ?, ?, ?)`,
-        ["a-1", "Won a match against David K. (21-18, 21-15)", "emoji_events", now - 2 * 60 * 60 * 1000]
-      );
-      await pool.execute(
-        `INSERT INTO activities (id, description, icon, createdAt) VALUES (?, ?, ?, ?)`,
-        ["a-2", "Booked a session for Thursday evening on Court 4.", "bookmark_added", now - 24 * 60 * 60 * 1000]
-      );
-      await pool.execute(
-        `INSERT INTO activities (id, description, icon, createdAt) VALUES (?, ?, ?, ?)`,
-        ["a-3", "Renewed Pro Membership for 3 months.", "payments", now - 3 * 24 * 60 * 60 * 1000]
-      );
+      for (const activity of activitySeeds) {
+        await pool.execute(
+          `INSERT INTO activities (id, description, icon, createdAt) VALUES (?, ?, ?, ?)`,
+          [activity.id, activity.description, activity.icon, activity.createdAt]
+        );
+      }
     }
   } catch (err) {
     console.error("Failed to initialize MySQL database tables/data:", err);

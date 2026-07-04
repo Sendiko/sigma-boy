@@ -1,15 +1,23 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useSigma } from "../app/context/SigmaContext";
 
 export default function Login() {
-  const { login } = useSigma();
+  const router = useRouter();
+  const { login, user } = useSigma();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      router.replace("/dashboard");
+    }
+  }, [router, user]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -23,7 +31,9 @@ export default function Login() {
 
     try {
       const success = await login(username, password);
-      if (!success) {
+      if (success) {
+        router.replace("/dashboard");
+      } else {
         setError("Invalid username or password. Please try again.");
       }
     } catch (err) {
