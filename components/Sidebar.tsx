@@ -26,8 +26,6 @@ export default function Sidebar({
           <path d="M75 125 L50 40 C65 35, 85 45, 85 70 L85 125 Z" fill="#14532D" />
           <path d="M90 125 L90 30 C90 30, 110 30, 110 30 L110 125 Z" fill="#FFFFFF" stroke="#E5E7EB" strokeWidth="1" />
           <path d="M115 125 L150 40 C135 35, 115 45, 115 70 L115 125 Z" fill="#4ADE80" />
-          <rect x="70" y="135" width="60" height="4" fill="#B91C1C" />
-          <rect x="70" y="145" width="60" height="4" fill="#B91C1C" />
         </svg>
         <div>
           <h1 className="font-bold text-lg text-brand-secondary tracking-tight leading-none">Sigma Arena</h1>

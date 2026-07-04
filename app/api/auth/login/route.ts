@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { dbQueryOne, hashPassword } from "@/lib/db";
 import { cookies } from "next/headers";
+import { generateToken } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,10 @@ export async function POST(request: Request) {
       profileId: user.profileId,
     };
 
+    // Generate JWT token for mobile apps
+    const token = generateToken(sessionData);
+
+    // Set session cookie for web clients
     const cookieStore = await cookies();
     cookieStore.set("session", JSON.stringify(sessionData), {
       httpOnly: true,
@@ -38,7 +43,10 @@ export async function POST(request: Request) {
       maxAge: 24 * 60 * 60, // 24 hours
     });
 
-    return NextResponse.json(user);
+    return NextResponse.json({
+      user,
+      token, // Send token for mobile apps
+    });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
